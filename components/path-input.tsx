@@ -6,6 +6,8 @@ import { FilePathChip } from "./file-path-chip";
 import { CitationChip } from "./citation-chip";
 import { actionForBinding, eventBinding, kbdEventForAction } from "@/src/core";
 import { cn } from "../lib/utils";
+import { useOptionalInteractionLayers } from "./interaction-layers";
+import { isInteractionScopeEligible } from "./plugin-input-focus";
 import {
 	adjacentPathRange, atomicPathRange, clampPathSelection, insertCitation, insertFilePaths, locateToken,
 	normalizePathEdit, normalizePathInputValue, pathInputStaticRange, PathInputHistory, readNativePathInputChips, readPathInput, readPathSelection, renderPathInput,
@@ -55,6 +57,7 @@ export const PathInput = React.forwardRef<HTMLDivElement, PathInputProps>(functi
 	onKeyDown, onFocus, onBlur, onInput, onPaste, onCopy, onCut,
 	onCompositionStart, onCompositionEnd, ...props
 }, forwardedRef) {
+	const interactionLayers = useOptionalInteractionLayers();
 	const rootRef = React.useRef<HTMLDivElement>(null);
 	const controllerRef = React.useRef<Controller | null>(null);
 	const callbacks = React.useRef({ onValueChange, singleLine, fileInsertion });
@@ -333,7 +336,10 @@ export const PathInput = React.forwardRef<HTMLDivElement, PathInputProps>(functi
 			},
 		};
 		paint(saved, false);
-		if (initial.current.autoFocus) { root.focus(); restorePathSelection(root, saved); }
+		if (initial.current.autoFocus && isInteractionScopeEligible(root, interactionLayers)) {
+			root.focus();
+			restorePathSelection(root, saved);
+		}
 		root.addEventListener("focus", focusAfterAppend);
 		root.addEventListener("pointerdown", pointerFocus);
 		root.addEventListener(INSERT_FILE_PATHS_EVENT, insertEvent);
@@ -367,7 +373,7 @@ export const PathInput = React.forwardRef<HTMLDivElement, PathInputProps>(functi
 			root.removeEventListener("compositionend", endComposition);
 			document.removeEventListener("selectionchange", remember);
 		};
-	}, []);
+	}, [interactionLayers]);
 
 	React.useLayoutEffect(() => { controllerRef.current?.external(value); }, [value, singleLine]);
 

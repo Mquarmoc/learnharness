@@ -128,6 +128,7 @@ export function SettingsSegmentedControl<T extends string>({ label, options, val
 export function Toggle({
 	checked,
 	disabled,
+	busy,
 	onChange,
 	label,
 	discIcon,
@@ -135,6 +136,8 @@ export function Toggle({
 }: {
 	checked: boolean;
 	disabled?: boolean;
+	/** Block activation during a save while keeping the switch focusable. */
+	busy?: boolean;
 	onChange: (next: boolean) => void;
 	/** Accessible name for the switch role. */
 	label: string;
@@ -153,15 +156,16 @@ export function Toggle({
 			aria-label={label}
 			{...(title ? { title } : {})}
 			disabled={disabled}
+			aria-disabled={busy || undefined}
 			data-testid={`toggle-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
-			onClick={() => onChange(!checked)}
+			onClick={() => { if (!busy) onChange(!checked); }}
 			className={cn(
 				"relative h-4.5 w-8 shrink-0 rounded-full border border-border transition-colors",
 				// Owner (2026-09-20): on is a gray track with a WHITE disc (a full-white
 				// track was too loud); off stays the muted track. Theme wave: the on
 				// track is the theme accent (Default's accent IS that gray).
 				checked ? "bg-(--lh-accent)" : "bg-muted",
-				disabled && "cursor-not-allowed",
+				(disabled || busy) && "cursor-not-allowed",
 			)}
 		>
 			{discIcon ? (

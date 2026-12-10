@@ -45,6 +45,10 @@ it("dedicated plugin settings pages cover schema/custom/empty/loading/error, dee
 	const readmeResponse = (markdown: string | null) => Response.json({ repository: listing.repository, commit: "b".repeat(40), path: markdown === null ? null : "docs/README.md", markdown, ...(markdown === null ? {} : { images: ["docs/screenshot.png"] }) });
 	let replyToInstall!: (response: Response) => void;
 	const pendingInstall = new Promise<Response>(resolve => { replyToInstall = resolve; });
+	let schemaEnabled = true;
+	const enableRequests: boolean[] = [];
+	let finishDisable!: () => void;
+	const pendingDisable = new Promise<void>(resolve => { finishDisable = resolve; });
 	Object.assign(globalThis, { window: dom.window, self: dom.window, document: dom.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element,
 		fetch: async (url: string) => {
 			if (url === "/api/plugin-catalog") { catalogReads++; if (catalogUnavailable) return Response.json({ error: "Catalog unavailable" }, { status: 503 }); return Response.json({ offers: [offer, installedOffer, { ...managedOffer, action: managedInstalled ? null : "Install", uninstallable: managedInstalled }] }); }
@@ -73,6 +77,13 @@ it("dedicated plugin settings pages cover schema/custom/empty/loading/error, dee
 	};
 	const owner = createPluginWindowOwner({
 		fetch: async (url, init) => {
+			if (url === "/api/plugins/schema" && init?.method === "PUT") {
+				const { enabled } = JSON.parse(String(init.body)) as { enabled: boolean };
+				enableRequests.push(enabled);
+				if (!enabled) await pendingDisable;
+				schemaEnabled = enabled;
+				return Response.json({ ok: true });
+			}
 			if (url === "/api/plugin-catalog/synthetic") {
 				assert.equal(init?.method, "POST"); assert.equal(init?.signal, undefined);
 				return pendingInstall;
@@ -87,7 +98,7 @@ it("dedicated plugin settings pages cover schema/custom/empty/loading/error, dee
 				communityEnabled = JSON.parse(String(init.body)).enabled;
 				return Response.json({ communityEnabled });
 			}
-			return Response.json({ plugins: [info("schema"), info("custom"), info("backend"), info("loading"), info("broken"), info("disabled", false), ...(managedInstalled ? [{ ...info("managed", false), repository: listing.repository }] : [])], directory: "/fixtures/plugins", communityEnabled, catalogUninstallableIds: managedInstalled ? ["managed"] : [], conflicts: [{ id: "schema", error: "Community schema skipped: reserved Core plugin ID" }] });
+			return Response.json({ plugins: [info("schema", schemaEnabled), info("custom"), info("backend"), info("loading"), info("broken"), info("disabled", false), ...(managedInstalled ? [{ ...info("managed", false), repository: listing.repository }] : [])], directory: "/fixtures/plugins", communityEnabled, catalogUninstallableIds: managedInstalled ? ["managed"] : [], conflicts: [{ id: "schema", error: "Community schema skipped: reserved Core plugin ID" }] });
 		},
 		importModule: async url => modules[decodeURIComponent(url.split("/")[3]!)]!,
 		pathname: () => "/", navigate() {},
@@ -120,6 +131,22 @@ it("dedicated plugin settings pages cover schema/custom/empty/loading/error, dee
 		const corePage = page()!.textContent!;
 		assert.ok(corePage.includes("Plugin schema"));
 		for (const absent of ["Plugin custom", "trusted local code", "Refresh plugins", "/fixtures/plugins", "1.0.0", "reserved Core plugin ID"]) assert.ok(!corePage.includes(absent), absent);
+		const schemaSwitch = '[role="switch"][aria-label="Enable Plugin schema"]';
+		const focusedSwitch = document.querySelector<HTMLElement>(schemaSwitch)!;
+		focusedSwitch.focus();
+		await click(schemaSwitch);
+		assert.equal(document.activeElement, focusedSwitch);
+		assert.equal(focusedSwitch.hasAttribute("disabled"), false, "pending save keeps the switch focusable");
+		assert.equal(focusedSwitch.getAttribute("aria-disabled"), "true");
+		await click(schemaSwitch);
+		assert.deepEqual(enableRequests, [false]);
+		await act(async () => { finishDisable(); });
+		assert.equal(document.activeElement, focusedSwitch);
+		assert.equal(focusedSwitch.hasAttribute("aria-disabled"), false);
+		await click(schemaSwitch);
+		assert.deepEqual(enableRequests, [false, true]);
+		assert.equal(focusedSwitch.getAttribute("aria-checked"), "true");
+
 		await click('[data-testid="settings-nav-plugins"]');
 		assert.ok(page()!.textContent!.includes("Plugin custom")); assert.ok(!page()!.querySelector('[data-testid="plugin-schema"]'));
 		assert.ok(page()!.textContent!.includes("reserved Core plugin ID")); assert.ok(page()!.textContent!.includes("1.0.0"));
@@ -270,7 +297,7 @@ it("dedicated plugin settings pages cover schema/custom/empty/loading/error, dee
 		await act(async () => { window.dispatchEvent(new dom.window.CustomEvent("lh:open-plugin-settings", { detail: "backend" })); });
 		assert.ok(document.querySelector('[data-testid="section-plugin-backend"]'), "repeating the same open request retargets after manual navigation");
 	} finally {
-		await act(async () => { root.unmount(); });
+		await act(async () => { finishDisable(); root.unmount(); });
 		// Let FocusScope finish its unmount event before restoring globals.
 		await new Promise(resolve => setTimeout(resolve, 5));
 		restoreModalDom();

@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
 import { HostDialog } from "../components/host-dialog.tsx";
 import { InteractionLayersProvider, useInteractionLayers, type CloseOutcome, type InteractionLayersController } from "../components/interaction-layers.tsx";
+import { PathInput } from "../components/path-input.tsx";
 import { SettingsDialogProvider, useSettingsDialog } from "../components/settings/settings-dialog.tsx";
 import { installModalDom } from "./modal-dom.ts";
 
@@ -45,6 +46,8 @@ function fixture() {
 	let controller!: InteractionLayersController;
 	let settings!: ReturnType<typeof useSettingsDialog>;
 	let setChildren!: React.Dispatch<React.SetStateAction<string[]>>;
+	let setDraftMode!: React.Dispatch<React.SetStateAction<"visible" | "hidden" | null>>;
+	let draftFocuses = 0;
 	let outcome: CloseOutcome = "closed";
 	const closeCalls: string[] = [];
 	function Harness() {
@@ -52,23 +55,32 @@ function fixture() {
 		settings = useSettingsDialog();
 		const [children, changeChildren] = useState<string[]>([]);
 		setChildren = changeChildren;
-		return <>{children.map(id => <HostDialog key={id} open layerId={id} aria-label={id}
-			onClose={() => {
-				closeCalls.push(id);
-				if (outcome === "closed") changeChildren(previous => previous.filter(child => child !== id));
-				return outcome;
-			}}><h2>{id}</h2><input data-testid={`${id}-draft`} defaultValue="child draft" /></HostDialog>)}</>;
+		const [draftMode, changeDraftMode] = useState<"visible" | "hidden" | null>(null);
+		setDraftMode = changeDraftMode;
+		return <>
+			{draftMode && <React.Activity mode={draftMode}>
+				<PathInput autoFocus data-testid="draft-composer" value="Preserved draft" onValueChange={() => {}} onFocus={() => { draftFocuses++; }} />
+			</React.Activity>}
+			{children.map(id => <HostDialog key={id} open layerId={id} aria-label={id}
+				onClose={() => {
+					closeCalls.push(id);
+					if (outcome === "closed") changeChildren(previous => previous.filter(child => child !== id));
+					return outcome;
+				}}><h2>{id}</h2><input data-testid={`${id}-draft`} defaultValue="child draft" /></HostDialog>)}
+		</>;
 	}
 	root = createRoot(document.querySelector("#root")!);
 	return {
 		controller: () => controller,
 		closeCalls,
 		settingsReads: () => settingsReads,
+		draftFocuses: () => draftFocuses,
 		outcome(next: CloseOutcome) { outcome = next; },
 		async mount() {
 			await act(async () => root!.render(<InteractionLayersProvider><SettingsDialogProvider><Harness /></SettingsDialogProvider></InteractionLayersProvider>));
 		},
 		async open(section = "appearance", row?: string) { await act(async () => settings.open(section, row)); },
+		async showDraft(mode: "visible" | "hidden") { await act(async () => setDraftMode(mode)); },
 		async child(id: string) { await act(async () => setChildren(previous => [...previous, id])); },
 		async disposeChildren() { await act(async () => setChildren([])); },
 		async escape() {
@@ -84,6 +96,23 @@ afterEach(async () => {
 	await act(async () => root?.unmount()); root = undefined;
 	await new Promise(resolve => setTimeout(resolve, 5));
 	restore?.(); restore = undefined; globalThis.fetch = originalFetch;
+});
+
+it("a restored draft does not take focus from open Settings", async () => {
+	const f = fixture(); await f.mount();
+	await f.showDraft("visible");
+	const draft = byTest("draft-composer");
+	assert.ok(document.activeElement === draft, "the visible draft initially receives focus");
+	assert.equal(f.draftFocuses(), 1);
+	await f.showDraft("hidden");
+	await f.open();
+	const focus = document.activeElement;
+	assert.ok(byTest("settings-dialog").contains(focus));
+	await f.showDraft("visible");
+	assert.ok(byTest("draft-composer") === draft, "the draft is restored from the same editor");
+	assert.equal(draft.textContent, "Preserved draft");
+	assert.ok(document.activeElement === focus, "the restored draft leaves focus in Settings");
+	assert.equal(f.draftFocuses(), 1, "autofocus never reaches the covered composer");
 });
 
 it("Settings remains painted, mounted and stateful beneath a child; one Escape restores only Settings", async () => {
