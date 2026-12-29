@@ -36,6 +36,7 @@
  * CMU title, z-50.
  */
 
+import { useMobileCompanion } from "@/components/mobile-companion";
 import { useEffect, useRef, useState } from "react";
 import { HostDialog } from "@/components/host-dialog";
 import { useInteractionLayers } from "@/components/interaction-layers";
@@ -254,7 +255,17 @@ interface SetupDialogProps {
 export function SetupDialog(props: SetupDialogProps) {
 	// An open owns its draft. Mount-time cache seeding avoids a key-screen
 	// first frame, and reopening cannot reuse a previous open's edits.
-	return props.open ? <OpenSetupDialog {...props} /> : null;
+	const mobile = useMobileCompanion();
+	if (!props.open) return null;
+	if (!mobile) return <OpenSetupDialog {...props} />;
+	// Model accounts are connected on the PC only, the phone never runs setup.
+	return <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 p-6" role="dialog" aria-modal="true" aria-labelledby="mobile-setup-title">
+		<div className="max-w-md rounded-lg border border-border bg-card p-5">
+			<h2 id="mobile-setup-title" className="text-xl">Finish setup on the PC</h2>
+			<p className="my-4">Connect your model account and choose your models in the desktop app. Then reload this page. Your draft stays here.</p>
+			<button onClick={props.onClose} className="min-h-11 rounded-lg border border-border px-4">Back to lesson</button>
+		</div>
+	</div>;
 }
 
 function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {

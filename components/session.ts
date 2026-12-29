@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import type { ChatInput, LhMessage, QuestionAnswerData } from "@/src/core";
 import { SessionModel, type SessionState } from "@/components/session-core";
+import { useMobileCompanion } from "@/components/mobile-companion";
 
 export interface UseChatSessionOptions {
 	chatId: string;
@@ -32,8 +33,9 @@ export function useChatSession({ chatId, initialMessages, initialError, initiall
 	// The model is per-mount (chatId-keyed component); onChange forces the
 	// re-render. The ref pattern keeps it stable across renders.
 	const modelRef = useRef<SessionModel | null>(null);
+	const mobile = useMobileCompanion();
 	if (modelRef.current === null) {
-		modelRef.current = new SessionModel({ chatId, initialMessages, initialError });
+		modelRef.current = new SessionModel({ chatId, initialMessages, initialError, reconnectAttempts: mobile ? 3 : 0 });
 	}
 	const model = modelRef.current;
 	// The render VERSION — bumped by every model change, so the state memo

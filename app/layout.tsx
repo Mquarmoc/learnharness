@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { JetBrains_Mono, Source_Sans_3 } from "next/font/google";
 import { connection } from "next/server";
 import "katex/dist/katex.min.css";
@@ -22,6 +23,7 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
+	const mobile = (await cookies()).get("lh-mobile")?.value === "1";
 	// The theme is server-rendered — its class AND its color variables —
 	// so no first frame ever shows the wrong theme. connection(): the
 	// record and the theme files are per-machine disk state — without it a
@@ -35,7 +37,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 			style={vars as React.CSSProperties}
 			suppressHydrationWarning
 		>
-			<body className="min-h-dvh antialiased">
+			<body className="min-h-dvh antialiased" data-mobile={mobile ? "true" : undefined}>
+			{mobile && <><link rel="manifest" href="/manifest.webmanifest" /><script src="/mobile-bootstrap.js" defer /></>}
 			{/* The notification channel rides OUTSIDE everything: sidebar, dock,
 				 and pages all subscribe as the polls retire (push S3, 2026-10-02). */}
 			<ServerEventsProvider>
@@ -43,7 +46,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 					<AppearanceProvider initialAppearance={appearance} initialTheme={theme}>
 						<SidebarProvider>
 							<ActivityProvider>
-								<AppShell>{children}</AppShell>
+								<AppShell mobile={mobile}>{children}</AppShell>
 							</ActivityProvider>
 						</SidebarProvider>
 					</AppearanceProvider>

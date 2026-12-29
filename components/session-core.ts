@@ -83,6 +83,9 @@ export interface SessionModelDeps {
 	/** Injectable retry timing (tests). */
 	pollMs?: number;
 	waitMaxMs?: number;
+	/** Extra read-only replays of a dropped turn, with backoff. The phone
+	 *  companion asks for some (its link drops often); the default is none. */
+	reconnectAttempts?: number;
 }
 
 /** A local optimistic id (never a server stamp — absorption and the
@@ -123,6 +126,12 @@ class StreamReadError extends Error {
 	constructor(cause: unknown) {
 		super(cause instanceof Error ? cause.message : String(cause), { cause });
 	}
+}
+
+/** A dropped transport, as opposed to a refusal or an application error. Only these are retried. */
+function isConnectionFailure(error: unknown): boolean {
+	return error instanceof StreamReadError || error instanceof TypeError || (error instanceof Error &&
+		(error.name === "NetworkError" || /^(network error|failed to fetch)$/i.test(error.message)));
 }
 
 /** Wire events; return true ONLY for the explicit completion marker. */
@@ -272,6 +281,7 @@ export class SessionModel {
 	/** Steers sent but not yet drained (the queued indicator's truth). */
 	private steerQueueValue: SteerQueueItem[] = [];
 	private readonly pollMs: number;
+	private readonly reconnectAttempts: number;
 	private readonly waitMaxMs: number;
 	private onReattachSettled?: () => void;
 	/** The hook's re-render trigger (set by the adapter). */
@@ -318,6 +328,8 @@ export class SessionModel {
 	private evaluationOwner: AbortController | null = null;
 	/** Request/loop failures are transient; provider failures derive from messages. */
 	private errorValue: { message: string } | null = null;
+	/** The current error is an exhausted reconnect: the next good snapshot clears it. */
+	private connectionError = false;
 	/** Dismissing a banner must not authorize an automatic replacement turn. */
 	private automaticContinuationBlocked = false;
 	/** A completed failure from THIS consume, not the previous attempt's record. */
@@ -346,6 +358,7 @@ export class SessionModel {
 		// through a receiver-preserving wrapper.
 		this.fetch = opts.fetch ?? ((...args) => globalThis.fetch(...args));
 		this.pollMs = opts.pollMs ?? TURN_POLL_MS;
+		this.reconnectAttempts = opts.reconnectAttempts ?? 0;
 		this.waitMaxMs = opts.waitMaxMs ?? TURN_WAIT_MAX_MS;
 		this.onChange = opts.onChange;
 		this.onReattachSettled = opts.onReattachSettled;
@@ -417,7 +430,8 @@ export class SessionModel {
 		this.onChange?.();
 	}
 
-	private setError(message: string | null): void {
+	private setError(message: string | null, connectionError = false): void {
+		this.connectionError = message !== null && connectionError;
 		this.errorValue = message === null ? null : { message };
 		if (message !== null) this.automaticContinuationBlocked = true;
 		this.onChange?.();
@@ -456,6 +470,8 @@ export class SessionModel {
 		const response = await this.fetchView(`/api/chats/${encodeURIComponent(this.chatId)}`, options.signal, options.recoveringDrop === true);
 		if (!response.ok) {
 			const detail = await response.text();
+			// A refused phone session must surface, not fall through to a replay.
+			if (response.status === 401 || response.status === 403) throw new Error(detail || "Access refused.");
 			if (options.tolerateHttpFailure) return undefined;
 			throw new Error(detail || "Could not sync the saved session.");
 		}
@@ -801,7 +817,7 @@ export class SessionModel {
 	 * lands on top. The stream then replays the turn from its first event
 	 * through the SAME consume path.
 	 */
-	async resumeStream(refetchRecordFirst = true, allowRecovery = true): Promise<void> {
+	async resumeStream(refetchRecordFirst = true, allowRecovery = true, attempt = 0): Promise<void> {
 		// External reattachment supersedes unresolved POST preview ownership.
 		// Normal post-ack reattach keeps its preview until the atomic record swap.
 		this.retireImagePreview(this.imagePostOwner);
@@ -846,6 +862,12 @@ export class SessionModel {
 						this.tail = [];
 						this.streamingMessageId = null;
 					});
+				} else if (attempt > 0 && record.turnInFlight === false) {
+					// Reconnected after the turn settled: the snapshot already holds
+					// the next question, so there is no stream left to replay.
+					this.setStatus("ready");
+					this.onReattachSettled?.();
+					return;
 				}
 			}
 			const res = await this.fetchView(`/api/chats/${encodeURIComponent(this.chatId)}/stream`, controller.signal, !allowRecovery);
@@ -854,6 +876,13 @@ export class SessionModel {
 			await this.consumeStream(res, controller, allowRecovery);
 		} catch (err) {
 			if (this.consumeAbort !== controller || controller.signal.aborted) return; // intentionally cancelled
+			// Replay only GETs: the accepted learner input is never resent.
+			if (isConnectionFailure(err) && attempt < this.reconnectAttempts) {
+				this.setStatus("submitted");
+				await delay(this.pollMs * 2 ** attempt, controller.signal).catch(() => {});
+				if (this.consumeAbort !== controller || controller.signal.aborted) return;
+				return this.resumeStream(true, false, attempt + 1);
+			}
 			this.retireImagePreview(this.imagePreview?.owner ?? null);
 			// A failed record read can leave the optimistic answer in the tail.
 			// Restore its Submit affordance; the next attempt reconciles first.
@@ -861,7 +890,7 @@ export class SessionModel {
 				this.tail = this.tail.filter(m => !this.unconfirmedAnswers.has(m.id));
 				this.unconfirmedAnswers.clear();
 			});
-			this.setError(!allowRecovery && err instanceof StreamReadError ? STREAM_DROPPED : (err as Error).message);
+			this.setError(!allowRecovery && err instanceof StreamReadError ? STREAM_DROPPED : (err as Error).message, isConnectionFailure(err));
 			this.setStatus("error");
 		}
 	}
@@ -1200,6 +1229,11 @@ export class SessionModel {
 
 	/** Full snapshot swap (the idle settle sync — server canon). */
 	setMessages(record: LhMessage[], turnError?: string, availability?: PluginQuestionAvailability, problemAvailability?: PluginProblemAvailability): void {
+		if (this.connectionError) {
+			// The link is back and the saved lesson is in hand: the reconnect error is stale.
+			this.setError(null);
+			this.setStatus("ready");
+		}
 		this.invalidateCanonicalReads();
 		this.replaceMessages(record, turnError, availability, problemAvailability);
 	}

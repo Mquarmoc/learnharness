@@ -1,5 +1,6 @@
 "use client";
 
+import { MobileFrame } from "@/components/mobile-companion";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -1186,9 +1187,11 @@ function SessionsSidebar() {
 }
 
 /** The app frame: sidebar inline + content. Rendered once in the root layout. */
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children, mobile = false }: { children: React.ReactNode; mobile?: boolean }) {
 	const [contentRoot, setContentRoot] = useState<HTMLElement | null>(null);
 	const pathname = usePathname();
+	// The phone frame has no sidebar, drop zone, shortcuts or plugin widgets, but its children still read these contexts.
+	if (mobile) return <HostRouteLifetimeProvider pathname={pathname}><InteractionLayersProvider><SettingsDialogProvider disabled><MobileFrame>{children}</MobileFrame></SettingsDialogProvider></InteractionLayersProvider></HostRouteLifetimeProvider>;
 	return (
 		<HostRouteLifetimeProvider pathname={pathname}>
 		<HostContentRootContext.Provider value={contentRoot}>

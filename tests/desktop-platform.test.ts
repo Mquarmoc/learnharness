@@ -20,6 +20,7 @@ function windowOptions(platform: string, env: Record<string, string> = {}, repor
 		constructor(readonly options: unknown) {}
 		webContents = { on() {}, setWindowOpenHandler() {} };
 		loadURL() {}
+        on() {}
 		once() {}
 	}
 	const electron = {
@@ -51,6 +52,7 @@ describe("desktop development startup", () => {
 			webContents = { on() {}, setWindowOpenHandler() {} };
 			loadURL(url: string) { loaded.push(url); }
 			once() {}
+			on() {} // the phone companion keeps the window alive on close
 		}
 		const electron = {
 			app: {

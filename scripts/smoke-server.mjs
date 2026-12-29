@@ -24,7 +24,7 @@
  * leaked server holds its port against the next run (learned the hard
  * way, same day).
  */
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { probeEnv, verifyDemoRuntime } from "./smoke-demo-runtime.mjs";
 import { verifyProviderRuntime } from "./smoke-provider-runtime.mjs";
 import { createPluginSmokeFixture, verifyPluginServer } from "./smoke-plugin-runtime.mjs";
@@ -98,6 +98,8 @@ async function main() {
 	verifyDemoRuntime(standalone, RUNTIME);
 	// /api/models only reads catalogs; initialize the real lazy SDK offline too.
 	verifyProviderRuntime(standalone, RUNTIME);
+	const syntax = spawnSync(process.execPath, [path.join(ROOT, "scripts/smoke-shiki-runtime.mjs"), standalone], { stdio: "inherit", windowsHide: true });
+	if (syntax.status !== 0) throw new Error("Packaged syntax-rendering runtime failed.");
 	// A plain GET without Accept-Encoding never exercises gzip backpressure.
 	verifyCompressionRuntime(standalone, RUNTIME);
 	const port = await freePort();

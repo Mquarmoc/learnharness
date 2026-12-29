@@ -103,9 +103,9 @@ const WriteOrderContext = createContext<RefObject<SettingsWriteOrder> | null>(nu
  *  `open(section)` lands the dialog on a specific section (the first-run
  *  setup flow deep-links to Keys when no provider key exists yet). */
 export function SettingsDialogProvider({
-	children,
+	children, disabled = false,
 }: {
-	children: React.ReactNode;
+	children: React.ReactNode; disabled?: boolean;
 }) {
 	const interactions = useInteractionLayers();
 	const layerId = useId();
@@ -115,6 +115,7 @@ export function SettingsDialogProvider({
 	const [landOnRow, setLandOnRow] = useState<string | null>(null);
 	const [navigationRequest, setNavigationRequest] = useState(0);
 	const open = useCallback((section?: string, row?: string) => {
+		if (disabled) return;
 		// Returning to this singleton is a bounded request, not a forced pop.
 		// Controlled layers may accept closure before React commits it.
 		if (interactions.getLayer(layerId) && interactions.popTo(layerId) !== "closed") return;
@@ -123,7 +124,7 @@ export function SettingsDialogProvider({
 		setLandOn(section ? section as SectionId : "keys");
 		setLandOnRow(row ?? null);
 		setShow(true);
-	}, [interactions, layerId]);
+	}, [disabled, interactions, layerId]);
 	const close = useCallback((): CloseOutcome => { setShow(false); return "closed"; }, []);
 	useEffect(() => window.lh?.onOpenSettings?.((section) => open(section)), [open]);
 	useEffect(() => {

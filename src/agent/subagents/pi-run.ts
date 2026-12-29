@@ -33,6 +33,8 @@ export interface SubagentRunOptions {
 	prompt?: string;
 	/** Optional assistant-turn cap. Omitted = run until natural completion or a stop rule. */
 	maxTurns?: number;
+	/** Reserve the last request for a text deliverable without more tools. */
+	finalTurnPrompt?: string;
 	/** Abort mid-model-call (the real-kill semantics). */
 	abortSignal?: AbortSignal;
 	/** Money channel: one call per model request. */
@@ -95,9 +97,15 @@ export async function runSubagent(tools: AgentTool<any, any>[], opts: SubagentRu
 			messages: opts.messages ?? [],
 		},
 		streamFn: backgroundCaptureStream(requests?.streamFn ?? engine.streamFn, capture),
-		prepareRequest: async () => {
+		prepareRequest: async (request) => {
 			if (opts.abortSignal?.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
 			await opts.beforeRequest?.();
+			if (!opts.finalTurnPrompt || opts.maxTurns === undefined || turns < opts.maxTurns - 1) return;
+			return { context: { ...request.context, tools: [], messages: [
+				...request.context.messages,
+				{ role: "system", content: opts.finalTurnPrompt,
+					toolsRemoved: tools.map(({ name }) => ({ name })), timestamp: Date.now() },
+			] } };
 		},
 		...(providerEvents ? { onProviderStreamEvent: providerEvents } : {}),
 		// 0.87.1: shouldStopAfterTurn → finishTurn (same call point; "end"
