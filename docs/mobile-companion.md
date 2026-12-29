@@ -56,7 +56,8 @@ receive this token.
 
 The token is stored in this browser origin's localStorage. Only its hash and
 original expiry are persisted at the optional local state file. It expires after
-twelve hours; restart does not extend that lifetime. With a state file configured,
+thirty days; restart does not extend that lifetime. Disconnect a lost phone from
+**LearnHarness → Mobile companion…** on the PC. With a state file configured,
 phone login survives host restart. Disconnect/revoke is persisted too.
 
 The service worker recovers its token from a controlled client after being
@@ -92,7 +93,9 @@ connection and phone listener stay running. Reopen the normal shortcut to show
 the window. **Quit and stop phone access** deliberately stops the app; the shortcut
 or the next Windows sign-in starts it again. An unexpected backend exit ends the
 host with a failure code. Its existing launcher restarts it after five seconds,
-up to five times; an explicit Quit returns success and stops these retries.
+up to five times; an explicit Quit returns success and stops these retries. The
+launcher also probes the phone listener every minute. After four failures in a row
+it ends a frozen host and starts it again.
 Task Scheduler retains its separate fallback failure policy.
 
 The launcher locks out duplicate hosts, creates the app suspended, assigns a

@@ -5,7 +5,11 @@ const { randomBytes, createHash, timingSafeEqual } = require("node:crypto");
 
 const { bootstrap, worker, gatePage } = require("./mobile-web.cjs");
 const PAIR_MS = 10 * 60 * 1000;
-const SESSION_MS = 12 * 60 * 60 * 1000;
+const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+// A month of pairings, including the Telegram bot's own, must not push out the phone.
+const MAX_SESSIONS = 64;
+// Longer timers overflow and fire at once.
+const MAX_TIMER_MS = 2 ** 31 - 1;
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 
 /** Exact route/method allowlist. A new desktop API is private until reviewed here. */
@@ -43,7 +47,7 @@ async function createMobileCompanion({ target, secret, publicOrigin, now = Date.
     if (stateFile && fs.existsSync(stateFile)) {
         try {
             const rows = JSON.parse(fs.readFileSync(stateFile, "utf8"));
-            if (!Array.isArray(rows) || rows.length > 16 || rows.some((row) => !Array.isArray(row) || !/^[a-f0-9]{64}$/.test(row[0]) || !Number.isFinite(row[1]))) throw new Error("Invalid session state");
+            if (!Array.isArray(rows) || rows.length > MAX_SESSIONS || rows.some((row) => !Array.isArray(row) || !/^[a-f0-9]{64}$/.test(row[0]) || !Number.isFinite(row[1]))) throw new Error("Invalid session state");
             for (const [key, expiry] of rows) if (expiry > now() && expiry <= now() + SESSION_MS) sessions.set(key, expiry);
         } catch { console.error("Phone sessions could not be restored. Pair this phone again."); }
     }
@@ -56,6 +60,13 @@ async function createMobileCompanion({ target, secret, publicOrigin, now = Date.
     }
 	let pairing = null;
 	let attempts = [];
+	// Lets heavy jobs on this PC wait while someone is learning on the phone.
+	let lastActivity = 0;
+	function recordActivity() {
+		if (!stateFile || now() - lastActivity < 60_000) return;
+		lastActivity = now();
+		fs.writeFile(path.join(path.dirname(stateFile), "phone-active"), "", () => {});
+	}
 	const sockets = new Set();
 	const liveResponses = new Map();
     function closeSession(key, except) {
@@ -114,7 +125,7 @@ async function createMobileCompanion({ target, secret, publicOrigin, now = Date.
 				}
 				pairing = null; // Consume synchronously: concurrent submissions cannot both succeed.
 				for (const [key, expiry] of sessions) if (expiry <= now()) closeSession(key);
-				if (sessions.size >= 16) closeSession(sessions.keys().next().value);
+				if (sessions.size >= MAX_SESSIONS) closeSession(sessions.keys().next().value);
 				const token = randomBytes(32).toString("hex");
 				sessions.set(digest(token), now() + SESSION_MS);
                 persistSessions();
@@ -129,10 +140,11 @@ async function createMobileCompanion({ target, secret, publicOrigin, now = Date.
 			res.setHeader("Content-Type", "text/html; charset=utf-8");
 			return res.end(gatePage());
 		}
+		recordActivity();
         const live = liveResponses.get(key) ?? new Set();
         liveResponses.set(key, live);
         live.add(res);
-        const expiry = setTimeout(() => res.destroy(), Math.max(1, sessions.get(key) - now()));
+        const expiry = setTimeout(() => res.destroy(), Math.min(MAX_TIMER_MS, Math.max(1, sessions.get(key) - now())));
         const release = () => { clearTimeout(expiry); live.delete(res); if (live.size === 0) liveResponses.delete(key); };
         res.once("finish", release);
         res.once("close", release);

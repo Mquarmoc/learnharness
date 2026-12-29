@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
+import path from "node:path";
 import { createRequire } from "node:module";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 const require = createRequire(import.meta.url);
@@ -115,4 +118,25 @@ test("account control needs a paired phone and the companion's own origin", asyn
 		assert.equal((await send("POST", token, '{"op":"login"}')).status, 200);
 		assert.doesNotMatch((await send("POST", token, '{"op":"leak"}')).body, /secret detail/);
 	} finally { await companion.close(); }
+});
+
+test("a month-long pairing does not end requests at once, and phone use is recorded", async () => {
+	const folder = fs.mkdtempSync(path.join(os.tmpdir(), "lh-pair-")), publicOrigin = "https://phone.tail.test";
+	const companion = await createMobileCompanion({ target: "http://127.0.0.1:9", secret: "a".repeat(64), publicOrigin, stateFile: path.join(folder, "phone-sessions.json"),
+		accounts: { status: async () => { await new Promise((resolve) => setTimeout(resolve, 100)); return { ok: true }; } } });
+	const port = await companion.listen();
+	const send = (pathname: string, body?: string, token?: string) => new Promise<any>((resolve, reject) => {
+		const req = http.request({ hostname: "127.0.0.1", port, path: pathname, method: body ? "POST" : "GET", agent: false,
+			headers: { host: "phone.tail.test", origin: publicOrigin, accept: "application/json", ...(token ? { authorization: "Bearer " + token } : {}) } }, (res) => {
+			let data = ""; res.on("data", (chunk) => data += chunk); res.on("end", () => resolve(JSON.parse(data)));
+		});
+		req.on("error", reject); req.end(body);
+	});
+	try {
+		const { token, expiresAt } = await send("/pair", new URLSearchParams({ code: companion.issuePairing().code }).toString());
+		assert.ok(expiresAt - Date.now() > 29 * 24 * 60 * 60 * 1000);
+		assert.equal(fs.existsSync(path.join(folder, "phone-active")), false);
+		assert.deepEqual(await send("/mobile/accounts", undefined, token), { ok: true });
+		assert.equal(fs.existsSync(path.join(folder, "phone-active")), true);
+	} finally { await companion.close(); fs.rmSync(folder, { recursive: true, force: true }); }
 });

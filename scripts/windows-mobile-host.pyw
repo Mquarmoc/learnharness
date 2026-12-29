@@ -8,6 +8,8 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 
 def own_process_tree(child):
@@ -74,6 +76,33 @@ def own_process_tree(child):
         kernel.CloseHandle(snapshot)
     return kernel, job
 
+PROBE_SECONDS, PROBE_FAILURES = 60, 4
+
+def answers(port, host):
+    try:
+        request = urllib.request.Request(f"http://127.0.0.1:{port}/pair", headers={"Host": host})
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=20):
+            return True
+    except urllib.error.HTTPError:
+        return True
+    except OSError:
+        return False
+
+def supervise(child, port, host):
+    """Wait for the host. Return its exit code, or None once a host that had answered stops answering."""
+    seen, failures = False, 0
+    while True:
+        try:
+            return child.wait(timeout=PROBE_SECONDS)
+        except subprocess.TimeoutExpired:
+            pass
+        if answers(port, host):
+            seen, failures = True, 0
+        elif seen:
+            failures += 1
+            if failures >= PROBE_FAILURES:
+                return None
+
 def main():
     base = Path(__file__).resolve().parent
     if "--open" in sys.argv:
@@ -123,7 +152,9 @@ def main():
             log.replace(runtime / "host.previous.log")
         with log.open("ab") as output:
             # Task Scheduler does not reliably retry application exit codes on this host.
-            for attempt in range(6):
+            attempt = 0
+            while True:
+                started = time.monotonic()
                 child = subprocess.Popen([str(executable), "--mobile-background"], cwd=base, env=env, stdin=subprocess.DEVNULL,
                     stdout=output, stderr=output, creationflags=subprocess.CREATE_NO_WINDOW | 0x4)
                 kernel, job = own_process_tree(child)
@@ -132,11 +163,19 @@ def main():
                     "executable": str(executable), "profile": str(profile), "origin": config["origin"],
                 }), encoding="utf-8")
                 try:
-                    result = child.wait()
+                    result = supervise(child, config.get("port", 8792), config["origin"].split("//", 1)[-1])
                 finally:
                     kernel.CloseHandle(job)
+                if result is None:
+                    output.write(f"[host] {datetime.now(timezone.utc).isoformat()} stopped answering; restarting\n".encode())
+                    output.flush()
+                    # Blocked disk I/O can delay the exit. A second host must not start before it.
+                    child.wait()
+                if time.monotonic() - started > 3600:
+                    attempt = 0
                 if result == 0 or attempt == 5:
-                    return result
+                    return 1 if result is None else result
+                attempt += 1
                 time.sleep(5)
 
 if __name__ == "__main__":

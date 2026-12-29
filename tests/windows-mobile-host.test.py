@@ -55,6 +55,34 @@ class WindowsHost(unittest.TestCase):
                 self.assertEqual(spawn.call_count, 6)
                 self.assertEqual(sleep.call_count, 5)
 
+    def test_only_a_host_that_answered_before_is_treated_as_frozen(self):
+        module = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts" / "windows-mobile-host.pyw"))
+        supervise, waiting = module["supervise"], subprocess.TimeoutExpired("host", 60)
+        def run(answers, waits):
+            child = Mock()
+            child.wait.side_effect = waits
+            with patch.dict(supervise.__globals__, {"answers": Mock(side_effect=answers)}):
+                return supervise(child, 1, "pc.example")
+        self.assertIsNone(run([True, False, False, False, False], [waiting] * 5))
+        self.assertEqual(run([True, False, False, False, True, False], [waiting] * 6 + [0]), 0)
+        self.assertEqual(run([False] * 8, [waiting] * 8 + [3]), 3)
+
+    def test_frozen_host_is_replaced(self):
+        module = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts" / "windows-mobile-host.pyw"))
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            (base / "LearnHarness.exe").touch()
+            (base / "profile" / "data" / "chats").mkdir(parents=True)
+            (base / "host-config.json").write_text(__import__("json").dumps({"profile":str(base / "profile"),"origin":"https://pc.example"}))
+            frozen, fresh = Mock(pid=1), Mock(pid=2)
+            with patch.dict(module["main"].__globals__, {"__file__": str(base / "windows-mobile-host.pyw"), "own_process_tree": Mock(return_value=(Mock(),1)),
+                        "supervise": Mock(side_effect=[None, 0])}), \
+                    patch.object(sys, "argv", ["host"]), patch("subprocess.Popen", side_effect=[frozen, fresh]) as spawn, patch("time.sleep"):
+                self.assertEqual(module["main"](), 0)
+                self.assertEqual(spawn.call_count, 2)
+                frozen.wait.assert_called_once_with()
+                self.assertIn("stopped answering", (base / "run" / "host.log").read_text())
+
     def test_closing_supervisor_job_terminates_its_child(self):
         module = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts" / "windows-mobile-host.pyw"))
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],

@@ -75,7 +75,7 @@ test("one-use codes, expiry, rate limiting, logout, and desktop revocation fail 
 		f.companion.revoke();
 		assert.equal((await f.request("/api/events", "GET", second.cookie)).status, 401);
 		const third = await f.pair();
-		f.advance(12 * 60 * 60 * 1000 + 1);
+		f.advance(30 * 24 * 60 * 60 * 1000 + 1);
 		assert.equal((await f.request("/api/chats", "GET", third.cookie)).status, 401);
 		for (let i = 0; i < 5; i++) assert.equal((await f.request("/pair", "POST", "", "code=wrong")).status, 400);
 		assert.equal((await f.request("/pair", "POST", "", "code=wrong")).status, 429);
@@ -165,7 +165,7 @@ test("session-cap eviction and phone logout terminate already-open SSE responses
             return { closed };
         };
         const active = await start(first.cookie);
-        for (let i = 0; i < 16; i++) { f.advance(61_000); await f.pair(); }
+        for (let i = 0; i < 64; i++) { f.advance(61_000); await f.pair(); }
         await Promise.race([active.closed, new Promise((_, reject) => setTimeout(() => reject(new Error("Evicted stream stayed open")), 1000))]);
         assert.equal((await f.request("/api/chats", "GET", first.cookie)).status, 401);
         f.advance(61_000);
