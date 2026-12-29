@@ -113,7 +113,7 @@ export function MobileAccounts() {
 				<ChatGPTCard account={accounts.chatgpt} busy={busy} send={send} />
 				{accounts.native.map((entry) => <NativeCard key={entry.providerId} account={entry} busy={busy} send={send} />)}
 			</ul>}
-			<p className="mt-6 text-sm text-muted-foreground">API keys and disconnecting an account stay on the PC, in Settings.</p>
+			<p className="mt-6 text-sm text-muted-foreground">After connecting, choose a model below the message box of a lesson. API keys and disconnecting an account stay on the PC, in Settings.</p>
 		</div>
 	</section>;
 }

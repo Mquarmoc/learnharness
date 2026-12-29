@@ -259,11 +259,11 @@ export function SetupDialog(props: SetupDialogProps) {
 	const mobile = useMobileCompanion();
 	if (!props.open) return null;
 	if (!mobile) return <OpenSetupDialog {...props} />;
-	// The phone connects a subscription on its own page. API keys and model choices stay on the PC.
+	// The phone connects a subscription on its own page. API keys stay on the PC.
 	return <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 p-6" role="dialog" aria-modal="true" aria-labelledby="mobile-setup-title">
 		<div className="max-w-md rounded-lg border border-border bg-card p-5">
 			<h2 id="mobile-setup-title" className="text-xl">Connect an AI account</h2>
-			<p className="my-4">Sign in with ChatGPT, Grok or GitHub Copilot from this phone. API keys and model choices stay in the desktop app.</p>
+			<p className="my-4">Sign in with ChatGPT, Grok or GitHub Copilot from this phone. Then choose a model below the message box. API keys stay in the desktop app.</p>
 			<div className="flex flex-wrap gap-3">
 				<Link href="/mobile/connect" className="inline-flex min-h-11 items-center rounded-lg border border-border px-4">Connect</Link>
 				<button onClick={props.onClose} className="min-h-11 rounded-lg border border-border px-4">Back to lesson</button>

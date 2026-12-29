@@ -43,8 +43,9 @@ at `/pair` on the phone. Codes work once and expire in ten minutes. The desktop
 can issue another code, disconnect all phones, or disable the listener.
 
 The phone's **Sessions** link replaces the desktop sidebar. Pick the same saved
-session you use on the PC. **Learning map** opens the shared graph. API key,
-model and import administration stay on the desktop.
+session you use on the PC. **Learning map** opens the shared graph. The model menu below
+the message box sets the model of that session, or the default on a new one. API key
+and import administration stay on the desktop.
 
 ## Browser authentication and restart
 

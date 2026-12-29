@@ -1448,7 +1448,7 @@ body[data-mobile="true"] > div { height: var(--lh-mobile-height, 100dvh); }
 	.lh-mobile .font-prose { overflow-wrap: anywhere; }
 }
 
-.lh-mobile [data-testid="model-control"], .lh-mobile [data-testid="dictation-toggle"] { display: none; }
+.lh-mobile [data-testid="dictation-toggle"] { display: none; }
 
 .lh-mobile .text-xs { font-size: 12px; }
 .lh-mobile [data-testid="confidence-track"], .lh-mobile [data-testid="confidence-slider"] { height: 44px; }

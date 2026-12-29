@@ -137,6 +137,9 @@ test("a month-long pairing does not end requests at once, and phone use is recor
 		assert.ok(expiresAt - Date.now() > 29 * 24 * 60 * 60 * 1000);
 		assert.equal(fs.existsSync(path.join(folder, "phone-active")), false);
 		assert.deepEqual(await send("/mobile/accounts", undefined, token), { ok: true });
+		assert.equal(fs.existsSync(path.join(folder, "phone-active")), false, "a status poll is not learning");
+		await send("/api/chats/chat_1", undefined, token);
+		await new Promise((resolve) => setTimeout(resolve, 50));
 		assert.equal(fs.existsSync(path.join(folder, "phone-active")), true);
 	} finally { await companion.close(); fs.rmSync(folder, { recursive: true, force: true }); }
 });

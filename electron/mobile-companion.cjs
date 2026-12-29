@@ -23,7 +23,8 @@ function learningRoute(method, pathname) {
 			|| /^\/api\/chats\/[A-Za-z0-9_-]+(?:\/(?:stream|settings|markdown))?$/.test(pathname);
 	}
 	if (method === "POST") return /^\/api\/(?:chat|chats|activity\/abort|chats\/[A-Za-z0-9_-]+\/(?:steer|dismiss|artifact-ui))$/.test(pathname);
-	return method === "PUT" && /^\/api\/chats\/[A-Za-z0-9_-]+$/.test(pathname);
+	// The model choice of one session, and the default for new ones. No other settings section.
+	return method === "PUT" && /^\/api\/(?:chats\/[A-Za-z0-9_-]+(?:\/settings)?|settings\/models)$/.test(pathname);
 }
 
 function pairingPage(error = "", preview = false) {
@@ -60,7 +61,7 @@ async function createMobileCompanion({ target, secret, publicOrigin, now = Date.
     }
 	let pairing = null;
 	let attempts = [];
-	// Lets heavy jobs on this PC wait while someone is learning on the phone.
+	// Lets heavy jobs on this PC wait while someone is learning on the phone. Status polls do not count.
 	let lastActivity = 0;
 	function recordActivity() {
 		if (!stateFile || now() - lastActivity < 60_000) return;
@@ -140,7 +141,7 @@ async function createMobileCompanion({ target, secret, publicOrigin, now = Date.
 			res.setHeader("Content-Type", "text/html; charset=utf-8");
 			return res.end(gatePage());
 		}
-		recordActivity();
+		if (req.method !== "GET" || /^\/(?:chat|api\/chats)\//.test(pathname)) recordActivity();
         const live = liveResponses.get(key) ?? new Set();
         liveResponses.set(key, live);
         live.add(res);

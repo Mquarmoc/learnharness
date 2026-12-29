@@ -51,7 +51,7 @@ test("mobile pairing is required for APIs and SSR pages; admin APIs stay desktop
 		assert.match((await f.request("/chat/sample")).body, /mobile-gate/);
 		assert.equal(f.seen.length, 0);
 		const { cookie } = await f.pair();
-		for (const [path, method] of [["/api/keys", "GET"], ["/api/settings/models", "PUT"], ["/api/graph/import", "POST"], ["/api/chats/sample", "DELETE"], ["/api/jobs", "POST"], ["/settings", "GET"], ["/api/unknown", "GET"]]) {
+		for (const [path, method] of [["/api/keys", "GET"], ["/api/settings/general", "PUT"], ["/api/settings", "PUT"], ["/api/settings/models/x", "PUT"], ["/api/graph/import", "POST"], ["/api/chats/sample", "DELETE"], ["/api/jobs", "POST"], ["/settings", "GET"], ["/api/unknown", "GET"]]) {
 			assert.equal((await f.request(path!, method!, cookie)).status, 403, path);
 		}
 		assert.equal(f.seen.length, 0);
@@ -127,7 +127,10 @@ test("allowlist supports session continuity, plans/graph and SSE, denies arbitra
 	assert(learningRoute("POST", "/api/chat"));
 	assert(!learningRoute("POST", "/mobile"));
 	assert(!learningRoute("GET", "/api/keys"));
-	assert(!learningRoute("PUT", "/api/chats/chat_1/settings"));
+	assert(learningRoute("PUT", "/api/chats/chat_1/settings"));
+	assert(learningRoute("PUT", "/api/settings/models"));
+	for (const section of ["general", "agent", "graph", "dictation", "custom-key", "prompts"]) assert(!learningRoute("PUT", "/api/settings/" + section), section);
+	assert(!learningRoute("POST", "/api/models"));
 });
 
 test("gateway refuses remote targets, weak capabilities, and non-HTTPS public origins", async () => {
