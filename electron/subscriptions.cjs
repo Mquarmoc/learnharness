@@ -217,6 +217,11 @@ function createSubscriptions(options) {
 			if (prompt.type === "select" && !prompt.options.some((option) => option.id === value)) throw failure("interaction");
 			attempt.prompt.resolve(value); changed(entry);
 		},
+		/** The provider page a paired phone must open for itself. */
+		signInTarget(providerId, attemptId, actionId) {
+			const attempt = entryFor(providerId).attempt;
+			return attempt?.id === attemptId ? attempt.actions.get(actionId) : undefined;
+		},
 		async open(providerId, attemptId, actionId) {
 			const attempt = entryFor(providerId).attempt;
 			const target = attempt?.id === attemptId ? attempt.actions.get(actionId) : undefined;

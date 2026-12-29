@@ -106,7 +106,7 @@ describe("desktop appearance boot and IPC", () => {
 			background: string | undefined;
 			overlay: unknown;
 			constructor(readonly options: { backgroundColor: string; titleBarOverlay: unknown }) { windows.push(this); }
-			loadURL() {} once() {} isDestroyed() { return false; }
+			loadURL() {} on() {} once() {} isDestroyed() { return false; }
 			setBackgroundColor(color: string) { this.background = color; }
 			setTitleBarOverlay(colors: unknown) { this.overlay = colors; }
 		}

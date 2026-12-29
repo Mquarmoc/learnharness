@@ -8,6 +8,13 @@ The desktop app hosts the model connection. Phone learning input uses the
 desktop's existing provider and allowance. Provider keys, OAuth credentials and
 private IPC leases never go to the phone.
 
+**AI accounts** on the phone starts a ChatGPT, Grok or GitHub Copilot sign-in. Grok
+and Copilot show a code to confirm on their site. ChatGPT redirects to a loopback
+address that only the PC can open, so the phone asks for that address and the PC
+finishes the exchange. The address contains a single-use code bound to this
+attempt (state and PKCE). The PC stores the tokens. API keys and disconnecting
+stay on the desktop.
+
 ## Private setup
 
 Use private HTTPS, for example Tailscale Serve routed to the loopback companion
@@ -36,7 +43,7 @@ at `/pair` on the phone. Codes work once and expire in ten minutes. The desktop
 can issue another code, disconnect all phones, or disable the listener.
 
 The phone's **Sessions** link replaces the desktop sidebar. Pick the same saved
-session you use on the PC. **Learning map** opens the shared graph. Account,
+session you use on the PC. **Learning map** opens the shared graph. API key,
 model and import administration stay on the desktop.
 
 ## Browser authentication and restart

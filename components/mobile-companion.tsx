@@ -40,6 +40,7 @@ export function MobileFrame({ children }: { children: ReactNode }) {
 			<nav className="lh-mobile-nav flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3" aria-label="Phone navigation">
 				<Link href="/mobile" className="inline-flex min-h-11 items-center underline underline-offset-4">Sessions</Link>
 				<Link href="/" className="inline-flex min-h-11 items-center underline underline-offset-4">Learning map</Link>
+				<Link href="/mobile/connect" className="inline-flex min-h-11 items-center underline underline-offset-4">AI accounts</Link>
 				<form method="post" action="/mobile/logout"><button className="min-h-11 px-2">Disconnect phone</button></form>
 				<p className="w-full pb-2 text-xs text-muted-foreground" role="status">{status}</p>
 			</nav>

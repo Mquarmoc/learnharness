@@ -33,6 +33,7 @@ const { attachChatGPTChild, trustedSender, chatGPTControl } = require("./chatgpt
 const { createSubscriptions, loadSubscriptionSDK } = require("./subscriptions.cjs");
 const { attachSubscriptionChild, subscriptionControl } = require("./subscription-ipc.cjs");
 const { createMobileCompanion } = require("./mobile-companion.cjs");
+const { createMobileAccounts } = require("./mobile-accounts.cjs");
 const { desktopAPIHeaders } = require("./desktop-api.cjs");
 const { repointDesktopEntries } = require("./desktop-entry.cjs");
 const { registerUIPreferences } = require("./ui-preferences.cjs");
@@ -702,7 +703,7 @@ async function mobileMenu() {
             return;
         }
         try {
-            const companion = await createMobileCompanion({ target: ownedServerURL, secret: desktopAPISecret, publicOrigin: process.env.LH_MOBILE_ORIGIN, stateFile: process.env.LH_MOBILE_STATE_FILE });
+            const companion = await createMobileCompanion({ target: ownedServerURL, secret: desktopAPISecret, publicOrigin: process.env.LH_MOBILE_ORIGIN, stateFile: process.env.LH_MOBILE_STATE_FILE, accounts: createMobileAccounts({ chatgpt, subscriptions }) });
             await companion.listen(Number(process.env.LH_MOBILE_PORT || 8792));
             mobileCompanion = companion;
         } catch (error) {
@@ -868,7 +869,7 @@ async function main() {
     if (process.env.LH_MOBILE_AUTO_START === "1") {
         let candidate;
         try {
-            candidate = await createMobileCompanion({ target: ownedServerURL, secret: desktopAPISecret, publicOrigin: process.env.LH_MOBILE_ORIGIN, stateFile: process.env.LH_MOBILE_STATE_FILE });
+            candidate = await createMobileCompanion({ target: ownedServerURL, secret: desktopAPISecret, publicOrigin: process.env.LH_MOBILE_ORIGIN, stateFile: process.env.LH_MOBILE_STATE_FILE, accounts: createMobileAccounts({ chatgpt, subscriptions }) });
             await candidate.listen(Number(process.env.LH_MOBILE_PORT || 8792));
             mobileCompanion = candidate;
             mobilePairing();

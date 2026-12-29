@@ -36,6 +36,7 @@
  * CMU title, z-50.
  */
 
+import Link from "next/link";
 import { useMobileCompanion } from "@/components/mobile-companion";
 import { useEffect, useRef, useState } from "react";
 import { HostDialog } from "@/components/host-dialog";
@@ -258,12 +259,15 @@ export function SetupDialog(props: SetupDialogProps) {
 	const mobile = useMobileCompanion();
 	if (!props.open) return null;
 	if (!mobile) return <OpenSetupDialog {...props} />;
-	// Model accounts are connected on the PC only, the phone never runs setup.
+	// The phone connects a subscription on its own page. API keys and model choices stay on the PC.
 	return <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 p-6" role="dialog" aria-modal="true" aria-labelledby="mobile-setup-title">
 		<div className="max-w-md rounded-lg border border-border bg-card p-5">
-			<h2 id="mobile-setup-title" className="text-xl">Finish setup on the PC</h2>
-			<p className="my-4">Connect your model account and choose your models in the desktop app. Then reload this page. Your draft stays here.</p>
-			<button onClick={props.onClose} className="min-h-11 rounded-lg border border-border px-4">Back to lesson</button>
+			<h2 id="mobile-setup-title" className="text-xl">Connect an AI account</h2>
+			<p className="my-4">Sign in with ChatGPT, Grok or GitHub Copilot from this phone. API keys and model choices stay in the desktop app.</p>
+			<div className="flex flex-wrap gap-3">
+				<Link href="/mobile/connect" className="inline-flex min-h-11 items-center rounded-lg border border-border px-4">Connect</Link>
+				<button onClick={props.onClose} className="min-h-11 rounded-lg border border-border px-4">Back to lesson</button>
+			</div>
 		</div>
 	</div>;
 }

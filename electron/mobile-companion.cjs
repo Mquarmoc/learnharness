@@ -11,7 +11,7 @@ const digest = (value) => createHash("sha256").update(value).digest("hex");
 /** Exact route/method allowlist. A new desktop API is private until reviewed here. */
 function learningRoute(method, pathname) {
 	if (method === "GET" || method === "HEAD") {
-		return /^\/(?:mobile|chat\/[A-Za-z0-9_-]+)?$/.test(pathname)
+		return /^\/(?:mobile(?:\/connect)?|chat\/[A-Za-z0-9_-]+)?$/.test(pathname)
 			|| /^\/_next\/static\/[A-Za-z0-9_./-]+$/.test(pathname)
 			|| /^\/(?:fonts|images|worklets)\/[A-Za-z0-9_./-]+$/.test(pathname)
 			|| /^\/(?:favicon.ico|icon.png|apple-icon.png)$/.test(pathname)
@@ -30,7 +30,7 @@ ${preview ? '<p class="note">Test preview: sample lessons only. No AI account is
 <form method="post" action="/pair"><label for="code">Pairing code from your desktop</label><input id="code" name="code" required maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="help error"><p id="help"><small>${preview ? "Use the test code supplied with this preview link. If it expires, request a fresh test code." : "On the PC, open LearnHarness → Mobile companion."} Each code works once and expires after 10 minutes.</small></p><p id="error" class="error" role="alert">${error}</p><button disabled>Connect this phone</button><noscript>JavaScript is required to pair this phone securely.</noscript></form><p><small>Private HTTPS access. No password or AI key is needed on this phone. After connecting, you can add this page to your home screen.</small></p></main></body></html>`;
 }
 
-async function createMobileCompanion({ target, secret, publicOrigin, now = Date.now, preview = false, stateFile }) {
+async function createMobileCompanion({ target, secret, publicOrigin, now = Date.now, preview = false, stateFile, accounts }) {
 	const upstream = new URL(target);
 	const origin = new URL(publicOrigin);
 	if (upstream.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(upstream.hostname)
@@ -137,6 +137,24 @@ async function createMobileCompanion({ target, secret, publicOrigin, now = Date.
         res.once("finish", release);
         res.once("close", release);
 		if (pathname === "/mobile/status" && req.method === "GET") return json(res, 200, { companion: true, preview, expiresAt: sessions.get(key) });
+		// Answered here, never relayed: provider sign-in belongs to the desktop's main process.
+		if (pathname === "/mobile/accounts" && ["GET", "POST"].includes(req.method)) {
+			if (!accounts) return json(res, 503, { error: "AI accounts are not available on this PC." });
+			try {
+				if (req.method === "GET") return json(res, 200, await accounts.status());
+				let body = "";
+				for await (const chunk of req) {
+					body += chunk;
+					if (body.length > 16_384) return json(res, 413, { error: "That text is too long." });
+				}
+				let command;
+				try { command = JSON.parse(body); } catch { return json(res, 400, { error: "Invalid request." }); }
+				return json(res, 200, await accounts.control(command));
+			} catch (error) {
+				if (!res.headersSent) json(res, 400, { error: error.mobile ? error.message : "The account could not be changed. Try again." });
+				return;
+			}
+		}
 		if (pathname === "/mobile/logout" && req.method === "POST") {
 			closeSession(key, res);
 			res.writeHead(303, { Location: "/pair" });

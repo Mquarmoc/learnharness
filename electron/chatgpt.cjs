@@ -22,6 +22,7 @@ const TRANSIENT_TRANSPORT_CODES = new Set([
 ]);
 const publicError = (err) => ({
 	cancelled: "ChatGPT sign-in cancelled.",
+	address: "That address does not match this sign-in. Copy the full address of the page that could not load, starting with http://127.0.0.1.",
 	timeout: "ChatGPT sign-in timed out. Try again.",
 	storage: "ChatGPT credentials could not be read or saved. Check local file access, then reconnect before making requests.",
 	identity: "ChatGPT sign-in could not be verified. Select the intended saved account and try again.",
@@ -262,7 +263,8 @@ function createChatGPT({ store, openExternal, fetch: request = globalThis.fetch,
 		return json(TOKEN, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body: new URLSearchParams({ ...fields, resource: RESOURCE }), signal });
 	}
 
-	async function login(accountId) {
+	/** `remote` hands the sign-in address to an authenticated paired phone instead of this PC's browser. */
+	async function login(accountId, { remote } = {}) {
 		await ready();
 		if (pending) throw fail("pending");
 		if (paused) throw fail("disconnected");
@@ -287,7 +289,7 @@ function createChatGPT({ store, openExternal, fetch: request = globalThis.fetch,
 			finish();
 			notify();
 		};
-		pending = { abort, cancel };
+		pending = { abort, cancel, completion };
 		lastError = null;
 		notify();
 		try {
@@ -296,6 +298,7 @@ function createChatGPT({ store, openExternal, fetch: request = globalThis.fetch,
 				listener.listen(0, "127.0.0.1", resolve);
 			});
 			const redirectUri = `http://127.0.0.1:${listener.address().port}/auth/callback`;
+			if (pending?.abort === abort) pending.redirectUri = redirectUri;
 			listener.on("request", async (req, res) => {
 				let callback;
 				try { callback = new URL(req.url || "/", redirectUri); }
@@ -346,21 +349,39 @@ function createChatGPT({ store, openExternal, fetch: request = globalThis.fetch,
 				} catch (err) { if (!abort.signal.aborted) lastError = publicError(err); }
 				finally { if (pending?.abort === abort) pending = null; finish(); notify(); }
 			});
-			timer = setTimeout(() => cancel("timeout"), timeoutMs);
+			// Copying an address between two phone apps takes longer than a redirect.
+			timer = setTimeout(() => cancel("timeout"), remote ? timeoutMs * 3 : timeoutMs);
 			const url = new URL(AUTHORIZE);
 			url.search = new URLSearchParams({
 				client_id: selected?.clientId ?? "dynamic_agent_client",
 				...(selected ? {} : { agent_name_hint: "LearnHarness" }),
 				ext_agent_host_id: state.hostId,
-				...(selected?.tokens?.idToken ? { id_token_hint: selected.tokens.idToken } : {}),
+				...(!remote && selected?.tokens?.idToken ? { id_token_hint: selected.tokens.idToken } : {}),
 				...(selected?.email ? { login_hint: selected.email } : {}),
 				response_type: "code", redirect_uri: redirectUri, scope: SCOPES.join(" "), resource: RESOURCE,
 				state: expectedState, nonce, code_challenge_method: "S256",
 				code_challenge: crypto.createHash("sha256").update(verifier).digest("base64url"),
 			}).toString();
-			await openExternal(url.toString()); // Trusted main only. Never return this URL to the renderer.
+			if (remote) remote(url.toString());
+			else await openExternal(url.toString()); // Trusted main only. Never return this URL to the renderer.
 		} catch (err) { cancel(err.code || "network"); }
 		void completion;
+		return snapshot();
+	}
+	/** Replays the loopback redirect a phone could not reach. The listener keeps every state,
+	 *  duplicate-parameter and single-use check; this only delivers the same request to it. */
+	async function completeLogin(address) {
+		const attempt = pending;
+		if (!attempt?.redirectUri) throw fail("cancelled");
+		let pasted;
+		try { pasted = new URL(address); } catch { throw fail("address"); }
+		const expected = new URL(attempt.redirectUri);
+		if (address.length > 8192 || pasted.origin !== expected.origin || pasted.pathname !== expected.pathname) throw fail("address");
+		const code = await new Promise((resolve, reject) => {
+			http.get(attempt.redirectUri + pasted.search, { agent: false }, (res) => { res.resume(); resolve(res.statusCode); }).on("error", reject);
+		}).catch(() => { throw fail("cancelled"); });
+		if (code !== 200) throw fail("address");
+		await attempt.completion;
 		return snapshot();
 	}
 	function cancelLogin() { pending?.cancel(); return snapshot(); }
@@ -564,7 +585,7 @@ function createChatGPT({ store, openExternal, fetch: request = globalThis.fetch,
 	function close() { closed = true; pending?.cancel(); stop(); }
 	function pause() { paused = true; pending?.cancel(); stop(); notify(); }
 	function resume() { paused = false; if (!storageDenied) suspended = false; notify(); }
-	return { status, login, cancelLogin, lease, models, select, consent, disconnect, logout, close, pause, resume, stamp };
+	return { status, login, completeLogin, cancelLogin, lease, models, select, consent, disconnect, logout, close, pause, resume, stamp };
 }
 
 module.exports = { createChatGPT, fileStore, publicError, allowedAuthEndpoint, SCOPES, validateState };
